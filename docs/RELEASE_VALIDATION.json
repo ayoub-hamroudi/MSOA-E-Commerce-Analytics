@@ -510,5 +510,10 @@
     "Optional Auth/Orders/Shipping reports retain loopback-only guard",
     "Synthetic producers validate contracts, not real partner-service deployment",
     "SQLite single-instance; at-least-once with deduplication, not distributed exactly-once"
-  ]
+  ],
+  "publication_status": {
+    "github": "published",
+    "dockerhub": "pending: network TLS/connect timeouts, no final remote tag verified",
+    "checked_at": "2026-12-31T09:56:22.723114+01:00"
+  }
 }

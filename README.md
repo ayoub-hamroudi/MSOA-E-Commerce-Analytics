@@ -1,12 +1,13 @@
 # Analytics Service — livraison 1.0.0
 
+**État de publication :** code GitHub publié ; publication du tag Docker Hub final en attente du rétablissement de l’accès HTTPS au registre. Ne pas considérer le tag indiqué ci-dessous comme disponible avant vérification du digest distant.
 Microservice indépendant d'Ayoub HAMROUDI — MSOA. Java17, Spring Boot4.1.2, Spring Kafka, Spring JDBC et **SQLite3.54.1.0**. Port8087. Aucune migration PostgreSQL ni accès direct aux bases des autres services.
 
 Consomme des événements, conserve un journal durable, déduplique les réceptions et projette des statistiques Catalog, Auth, Orders et Shipping. Les migrationsSQL V1àV4 sont incluses et vérifiées au démarrage. Les rapports décrivent les événements **observés**, pas un étatcomplet des stocks, ventes ou revenus. Les preuves historiques sont conservées sousdocs ; les résultats de cette remise sont distingués dans `docs/RELEASE_VALIDATION.json`.
 
 ## Build et image
 
-Sélectionner JDK17 : `mvn -U clean package` (Maven3.9.16 utilisé pour cette remise), ou le wrapper. Le Dockerfile multi-stage utilise un builderMaven/Java17 épinglé et un JRE17 épinglé, exécute sousUID10001 et ne copie aucune base historique. `docker build -t analytics-service:local .`. L'image publiée est `hamroudi/analytics-service:1.0.0`.
+Sélectionner JDK17 : `mvn -U clean package` (Maven3.9.16 utilisé pour cette remise), ou le wrapper. Le Dockerfile multi-stage utilise un builderMaven/Java17 épinglé et un JRE17 épinglé, exécute sousUID10001 et ne copie aucune base historique. `docker build -t analytics-service:local .`. L'image de livraison prévue est `hamroudi/analytics-service:1.0.0`.
 
 Le buildhorsligne précédent a échoué sur le cache du pluginMaven. La résolution en ligne `mvn -U clean package` a réussi sans effacer `.m2`, changer les versions de l'application ou modifier les sources historiques.
 
