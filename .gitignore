@@ -1,0 +1,14 @@
+/target/
+/data/*
+!/data/.gitkeep
+.env
+.env.*
+!.env.example
+*.log
+*.key
+*.p12
+*.pfx
+__pycache__/
+*.pyc
+.idea/
+.vscode/

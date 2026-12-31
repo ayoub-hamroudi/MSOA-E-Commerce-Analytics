@@ -1,0 +1,30 @@
+{
+  "name": "msoa-analytics",
+  "services": {
+    "analytics": {
+      "image": "hamroudi/analytics-service:1.0.0",
+      "build": ".",
+      "restart": "unless-stopped",
+      "ports": [
+        "127.0.0.1:8087:8087"
+      ],
+      "extra_hosts": [
+        "host.docker.internal:host-gateway"
+      ],
+      "environment": {
+        "KAFKA_BOOTSTRAP_SERVERS": "${KAFKA_BOOTSTRAP_SERVERS:-host.docker.internal:9092}",
+        "ANALYTICS_TOPIC": "${ANALYTICS_TOPIC:-catalog-events}",
+        "ANALYTICS_GROUP_ID": "${ANALYTICS_GROUP_ID:-catalog-analytics-v1}",
+        "ANALYTICS_CONSUMER_ENABLED": "${ANALYTICS_CONSUMER_ENABLED:-true}",
+        "ANALYTICS_ENABLED_DOMAINS": "catalog"
+      },
+      "volumes": [
+        "analytics-data:/app/data"
+      ],
+      "mem_limit": "512m"
+    }
+  },
+  "volumes": {
+    "analytics-data": {}
+  }
+}
