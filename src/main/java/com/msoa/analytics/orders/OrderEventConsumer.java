@@ -12,7 +12,7 @@ public class OrderEventConsumer {
     public OrderEventConsumer(EventProcessingService service) { this.service=service; }
     @KafkaListener(id="ordersAnalytics",topics="${analytics.domains.orders.topic}",groupId="${analytics.domains.orders.group-id}",containerFactory="kafkaListenerContainerFactory")
     public void receive(ConsumerRecord<String,String> record) {
-        String status=service.process(record); // DB commit completes before the container can commit this offset.
+        String status=com.msoa.analytics.ingestion.RecordProcessor.process(service,record); // DB commit completes before the container can commit this offset.
         log.info("orders_record_processed topic={} partition={} offset={} status={}",record.topic(),record.partition(),record.offset(),status);
     }
 }

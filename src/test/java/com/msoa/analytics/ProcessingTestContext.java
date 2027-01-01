@@ -21,11 +21,8 @@ final class ProcessingTestContext implements AutoCloseable {
     final EventProcessingService service;
     final AnalyticsRepository repository;
     ProcessingTestContext(Path database) {
-        var source = new DriverManagerDataSource("jdbc:sqlite:" + database.toAbsolutePath() + "?foreign_keys=on");
-        new ResourceDatabasePopulator(new ClassPathResource("schema.sql")).execute(source);
+        var source = MysqlHistoricalTestSupport.source(database);
         jdbc = new JdbcTemplate(source);
-        new com.msoa.analytics.persistence.SqliteSchemaMigrator(jdbc, new JdbcTransactionManager(source),
-                new CatalogEventParser(new JsonMapper())).migrate(true);
         context = new AnnotationConfigApplicationContext();
         context.getEnvironment().getPropertySources().addFirst(new org.springframework.core.env.MapPropertySource(
                 "isolated", java.util.Map.of("analytics.topic", "isolated-unit-topic")));
@@ -37,7 +34,7 @@ final class ProcessingTestContext implements AutoCloseable {
                 com.msoa.analytics.contract.EnvelopeReader.class,
                 com.msoa.analytics.ingestion.EventDomainRegistry.class,
                 com.msoa.analytics.projection.CatalogEventHandler.class);
-        context.refresh();
+        context.getEnvironment().setActiveProfiles("mysql");context.register(com.msoa.analytics.persistence.MySqlIngestionSupport.class);context.refresh();
         service = context.getBean(EventProcessingService.class);
         repository = context.getBean(AnalyticsRepository.class);
     }

@@ -32,8 +32,8 @@ class KafkaReplayIntegrationTest {
     final String group = "analytics-it-group-" + id();
 
     ConfigurableApplicationContext start(Path database, String consumerGroup) {
-        return new SpringApplicationBuilder(AnalyticsApplication.class).web(WebApplicationType.NONE).run(
-                "--spring.datasource.url=jdbc:sqlite:" + database.toAbsolutePath(),
+        return new SpringApplicationBuilder(AnalyticsApplication.class).web(WebApplicationType.NONE).initializers(c->MysqlHistoricalTestSupport.configure(c,database)).run(
+
                 "--spring.kafka.bootstrap-servers=" + bootstrap,
                 "--spring.kafka.consumer.group-id=" + consumerGroup,
                 "--analytics.topic=" + topic,
@@ -69,7 +69,7 @@ class KafkaReplayIntegrationTest {
                 await(() -> count(jdbc, "received_records") == 7);
                 assertEquals(4, count(jdbc, "business_events"));
                 await(() -> committed(admin, group, partition) == 7);
-                jdbc.execute("CREATE TRIGGER simulate_unavailable_storage BEFORE INSERT ON received_records BEGIN SELECT RAISE(ABORT, 'simulated storage interruption'); END");
+                jdbc.execute("CREATE TRIGGER simulate_unavailable_storage BEFORE INSERT ON received_records FOR EACH ROW SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='isolated storage interruption'");
                 send(producer, event("ProductCreated", id(), "79.9"));
                 var listener = restarted.getBean(KafkaListenerEndpointRegistry.class).getListenerContainer("catalogAnalytics");
                 await(() -> !listener.isRunning());

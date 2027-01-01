@@ -89,7 +89,7 @@ class ShippingPipelineTest {
     }
     @Test void storageErrorRollsBackReceiptJournalAndProjectionThenResumes(){
         try(var t=new ShippingTestContext(temporary.resolve("rollback.db"))){
-            t.jdbc.execute("CREATE TRIGGER refuse_shipping BEFORE INSERT ON shipping_observations BEGIN SELECT RAISE(ABORT,'simulated Shipping interruption'); END");var r=ShippingFixtures.record(0,ShippingFixtures.event("ShipmentCreated",EventFixtures.id()));
+            t.jdbc.execute("CREATE TRIGGER refuse_shipping BEFORE INSERT ON shipping_observations FOR EACH ROW SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='isolated storage interruption'");var r=ShippingFixtures.record(0,ShippingFixtures.event("ShipmentCreated",EventFixtures.id()));
             assertThrows(org.springframework.dao.DataAccessException.class,()->t.service.process(r));for(String table:List.of("received_records","receipt_domains","domain_events","shipping_observations"))assertEquals(0,t.count(table));
             t.jdbc.execute("DROP TRIGGER refuse_shipping");assertEquals("ACCEPTED",t.service.process(r));
         }

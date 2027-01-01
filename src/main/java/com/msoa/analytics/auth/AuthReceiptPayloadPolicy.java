@@ -9,7 +9,7 @@ import java.util.regex.Pattern;
 public class AuthReceiptPayloadPolicy implements ReceiptPayloadPolicy {
     public static final String REDACTED="[REDACTED_AUTH_REJECTED_PAYLOAD]";
     private final String topic;
-    private static final Pattern AUTH_HINT=Pattern.compile("(?<!\\\\)\"(?:source\"\\s*:\\s*\"auth-service|eventType\"\\s*:\\s*\"(?:UserRegistered|LoginSucceeded|LoginFailed))\"");
+    private static final Pattern AUTH_HINT=Pattern.compile("(?<!\\\\)\"(?:source\"\\s*:\\s*\"auth-service|eventType\"\\s*:\\s*\"(?:UserRegistered|UserCreated|LoginSucceeded|LoginFailed))\"");
     public AuthReceiptPayloadPolicy(@Value("${analytics.domains.auth.topic:auth-events}") String topic) { this.topic=topic; }
     public String store(String topic,String raw,String status) {
         if (status.equals("REJECTED") && (this.topic.equals(topic) || (raw!=null && AUTH_HINT.matcher(raw).find()))) return REDACTED;

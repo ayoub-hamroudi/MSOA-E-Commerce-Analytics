@@ -1,0 +1,50 @@
+{
+  "version": "2.0.0",
+  "java": 17,
+  "spring_boot": "4.1.2",
+  "mysql": "8.4.13",
+  "runtime_sqlite": false,
+  "jar_sha256": "9c5a436e5e34130ddaf8b9ce9ef2d7e4d69fe42813b4822617b8a570c8dbe572",
+  "ana02_tests": {
+    "status": "PASS",
+    "tests": 228,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 0,
+    "passed": 228,
+    "single_execution": true,
+    "archival_sqlite_converter_tests": 25,
+    "real_kafka_suites": [
+      "com.msoa.analytics.AuthKafkaIntegrationTest",
+      "com.msoa.analytics.KafkaReplayIntegrationTest",
+      "com.msoa.analytics.MySqlKafkaIntegrationTest",
+      "com.msoa.analytics.OrderKafkaIntegrationTest",
+      "com.msoa.analytics.ShippingKafkaIntegrationTest"
+    ],
+    "evidence": "ANA02_MAVEN_TESTS.log",
+    "duration_warning": "host interruption/suspend caused elapsed clock jump; not a performance benchmark"
+  },
+  "migration_counts": {
+    "received_records": 13,
+    "domain_events": 10,
+    "business_events": 3,
+    "price_history": 3,
+    "receipt_domains": 13,
+    "auth_observations": 3,
+    "order_observations": 2,
+    "shipping_observations": 2,
+    "analytics_schema_history": 4
+  },
+  "compose": {
+    "validated": true,
+    "events": 21,
+    "receipts": 26
+  },
+  "kubernetes": {
+    "validated": true,
+    "events": 11,
+    "receipts": 15
+  },
+  "publication_phase": "ANA03",
+  "historical_data_in_repository": false
+}

@@ -1,44 +1,48 @@
-# Analytics Service — livraison 1.0.0
+# Analytics Service — version 2.0.0
 
-**État de publication :** code GitHub publié ; publication du tag Docker Hub final en attente du rétablissement de l’accès HTTPS au registre. Ne pas considérer le tag indiqué ci-dessous comme disponible avant vérification du digest distant.
-Microservice indépendant d'Ayoub HAMROUDI — MSOA. Java17, Spring Boot4.1.2, Spring Kafka, Spring JDBC et **SQLite3.54.1.0**. Port8087. Aucune migration PostgreSQL ni accès direct aux bases des autres services.
+Java 17, Spring Boot 4.1.2, Spring Kafka, JDBC et **MySQL 8.4.13 uniquement dans le runtime**. Port 8087. Version finale préparée et validée pendant ANA01/ANA02 ; publication ANA03 dans les dépôts existants. Voir [le bilan de validation et les limites](docs/RELEASE_2_0_0.md).
 
-Consomme des événements, conserve un journal durable, déduplique les réceptions et projette des statistiques Catalog, Auth, Orders et Shipping. Les migrationsSQL V1àV4 sont incluses et vérifiées au démarrage. Les rapports décrivent les événements **observés**, pas un étatcomplet des stocks, ventes ou revenus. Les preuves historiques sont conservées sousdocs ; les résultats de cette remise sont distingués dans `docs/RELEASE_VALIDATION.json`.
+Les preuves et commandes de la version SQLite 1.0 sont archivées dans [HISTORIQUE_README.md](docs/HISTORIQUE_README.md). Elles ne décrivent pas le démarrage actuel. Les garanties et API ANA01 sont conservées dans [ANA01.md](docs/ANA01.md), complétées par [ANA02.md](docs/ANA02.md).
 
-## Build et image
+## Construction et démarrage
 
-Sélectionner JDK17 : `mvn -U clean package` (Maven3.9.16 utilisé pour cette remise), ou le wrapper. Le Dockerfile multi-stage utilise un builderMaven/Java17 épinglé et un JRE17 épinglé, exécute sousUID10001 et ne copie aucune base historique. `docker build -t analytics-service:local .`. L'image de livraison prévue est `hamroudi/analytics-service:1.0.0`.
+Utiliser Java 17 et Maven (ou `mvnw.cmd` sous Windows). `mvn clean package` nécessite les prérequis de tests décrits ci-dessous. Après validation, `docker build -t hamroudi/analytics-service:2.0.0 .` utilise le JAR préconstruit `target/analytics-service-2.0.0.jar`. Ajouter `--build-arg VCS_REF=$(git rev-parse HEAD)` (PowerShell) pour enregistrer le commit source dans les labels OCI. Le JAR validé peut être réutilisé si son empreinte et les sources runtime sont inchangées.
 
-Le buildhorsligne précédent a échoué sur le cache du pluginMaven. La résolution en ligne `mvn -U clean package` a réussi sans effacer `.m2`, changer les versions de l'application ou modifier les sources historiques.
+Créer des fichiers privés pour les mots de passe root, migrateur, runtime et truststore. Créer un certificat serveur MySQL dont les SAN correspondent au DNS `analytics-mysql`, une CA et un truststore PKCS12. Ne jamais versionner ces valeurs. Le dossier de configuration runtime contient `ANALYTICS_MYSQL_PASSWORD`, `ANALYTICS_MYSQL_TRUSTSTORE_PASSWORD`, `ANALYTICS_JWT_SECRET_BASE64` (clé HS256 Base64 d'au moins 32 octets décodés).
 
-## Démarrage
+Adapter les chemins privés de `.env.example` aux variables réellement utilisées par `compose.yaml`. Lancer `docker compose up -d analytics-mysql`, puis `docker compose run --rm analytics-migrate`, puis, après import historique contrôlé éventuel, `docker compose up -d analytics`. Le broker et les topics doivent exister et annoncer des adresses joignables depuis Analytics. Ne pas utiliser `down -v`.
 
-Créer un `.env` privé à partir de `.env.example` et adapter Kafka, qui reste externe. Le topic doit exister. L'adressebootstrap et toutes les adresses annoncées par le broker doivent être accessibles **depuis le conteneur**. `localhost` dans le conteneur ne désigne pas l'hôte. SurDockerDesktop, utiliser par exemple `host.docker.internal:<port-externe>` si les listenersannoncés sont compatibles, ou un réseauDocker partagé avec le nomDNSannoncé du broker.
+Le runtime ne possède que SELECT/INSERT/UPDATE/DELETE ; le migrateur possède les droits DDL sur la seule base Analytics. L'application vérifie les migrations V1–V3 mais ne les applique pas implicitement. TLS MySQL utilise `VERIFY_IDENTITY`. Le port MySQL ne doit pas être publié publiquement.
 
-`docker compose up -d` utilise un volume nommé sur `/app/data`, des ports limités àlocalhost et512MiB. Le broker n'est pas créé ni reconfiguré. Ne pas utiliser `docker compose down -v` pour conserver l'historique. SiKafka annonce une autre adresse nonjoignable, la connexioninitiale seule ne suffit pas.
+## API et sécurité
 
-Alternative : `docker run -d --name analytics-service --env-file .env -p 127.0.0.1:8087:8087 -v analytics-data:/app/data hamroudi/analytics-service:1.0.0`.
+Les API de consultation historiques et ANA01 sont conservées : [API](docs/API.md), [contrats et rapports ANA01](docs/ANA01.md). Les rapports nécessitent un JWT HS256 valide avec rôle ADMIN, sujet et expiration ; absence/invalidité 401, rôle non autorisé 403. `/analytics/health` et `/analytics/status` restent publics. Les rapports bruts invalides restent interdits par défaut. Aucun endpoint d'écriture métier n'est exposé.
 
-Le volume neuf hérite du répertoireUID10001 ; pour un bindmount, préparer les droits de cetUID avant démarrage. SQLite est privéàAnalytics ; ne jamais monter une baseCatalog ou un volumehistorique pour une recette.
+Flux métier → Kafka → Analytics → MySQL ; consultation client → Gateway → Analytics → MySQL. Aucun accès aux bases partenaires. Les rapports sont des observations, pas une vérité financière ni une certification d'exhaustivité. Order reste bloqué sans producteur Kafka et Inventory sans contrat. Payment est consommé conformément au contrat identifié ; sa chaîne collective n'est pas certifiée.
 
-## API réellement implémentée
+## Tests
 
-GET `/analytics/status`, `/analytics/stats`, `/analytics/event-types`, `/analytics/events`, `/analytics/invalid-events`, `/analytics/products/{id}/prices`. Collections : limit1..200/offset>=0. Les critèresinvalides donnent400. Aucun endpointREST d'écriture ni de reset n'est ajouté.
+Pour la suite complète : `ANA01_TESTS_ISOLATED=true`, `ANA01_MYSQL_BASE_URL`, `ANA01_MYSQL_USER`, `ANA01_MYSQL_PASSWORD`, `ANA01_MYSQL_RUNTIME_USER`, `ANA01_MYSQL_RUNTIME_PASSWORD` doivent désigner exclusivement une instance de test. Le compte de test peut créer des bases préfixées `ana01_`, le runtime uniquement manipuler leurs données. Les fixtures de triggers sur MySQL avec binary logging nécessitent `log_bin_trust_function_creators=1` sur cette instance de test uniquement.
 
-`/analytics/status` indique le cycle de vie du listener ; HTTP200 ou `consumerRunning=true` n'est pas une garantie de brokerjoignable, de lag nul ni d'absence de message rejeté. Le healthcheck de l'image vérifie la disponibilité HTTP seulement. Vérifier aussi les statistiques, logs et offsets.
+Activer Kafka réel avec `mvn -Danalytics.kafka.integration.bootstrap=localhost:<port-test> test`. Les tests créent leurs propres topics et groupes. `ANALYTICS_LEGACY_TEST_COPY` désigne une copie autorisée de la source SQLite, jamais une base active. Les scénarios de conversion historique conservent un pilote SQLite **test scope uniquement**, absent du JAR final. Sans ces prérequis certains tests sont ignorés : ne pas les présenter comme réussis.
 
-## Domaines supplémentaires et sécurité
+Le commit SQL précède l'acquittement Kafka. Les relectures sont dédupliquées ; aucune transaction distribuée/exactly-once ni HA n'est revendiquée. Une panne persistante peut arrêter le listener : rétablir l'infrastructure, diagnostiquer, puis redémarrer sans réinitialiser le groupe.
 
-Catalog seul est actif par défaut. Les domainesAuth/Orders/Shipping sont opt-in ; leurs modes et gardes existants sont conservés. Les routes optionnelles sont GET `/analytics/auth/stats`, `/analytics/orders/stats`, `/analytics/orders/events`, `/analytics/orders/{uuid}/history`, et les équivalentsShipping. Les rapports optionnels nécessitent leur flag `*_REPORTS_ENABLED=true` et une écoute **loopback** ; le programme refuse leur expositionnoncoordonnée en0.0.0.0. Ne pas contourner ces gardes.
+## Architecture en couches et fonctionnalités
 
-Pour une recetteDocker des quatre domaines, utiliser `SERVER_ADDRESS=127.0.0.1` et sonder avec `docker exec ... curl http://127.0.0.1:8087/...` dans le conteneur. Les portsDocker ne rendent pas un service lié au loopbackinterne joignable depuisl'hôte. Les modes `test` imposent les préfixesde topics/groupes isolés documentés dans les classesRuntimeSettings. Le mode `production` exige les confirmationsopérateur du producteur et du topic ; ces flags ne découvrent pas automatiquement les producteurs.
+Contrôleurs REST → services de consultation → repositories JDBC → MySQL. L'ingestion suit Kafka → validation d'enveloppe/domaine → service transactionnel commun → journal, déduplication et projections. Les deux flux sont indépendants du Gateway pour la consommation.
 
-L'APIAnalytics n'a pas d'authentificationcoordonnée. Elle reste réservée au développementlocal ; les payloads métier stockés peuvent être sensibles. Ne pas exposer ce service surInternet. Les contratsAuth/Orders/Shipping ont des politiques de stockage/rédaction propres, voirdocs.
+Le journal conserve l'historique des événements acceptés. Les projections Catalog/Auth/Orders/Shipping/Payment alimentent les rapports multidomaines, filtres temporels à la nanoseconde, pagination et corrélations observationnelles. Les UUID et coordonnées Kafka assurent l'idempotence ; aucune garantie exactly-once distribuée n'est annoncée.
 
-## Tests et garanties
+| Domaine | Validation de la version 2.0.0 |
+|---|---|
+| Catalog | Producteur réel 2.1.0, CRUD isolé et Kafka/MySQL |
+| Auth | Producteur réel UserCreated et JWT ADMIN/CUSTOMER |
+| Shipping | Contrat réel adapté et testé sur Kafka ; parcours collectif non certifié |
+| Payment | Contrat testé sur Kafka ; Payment→Order limité par Authorization |
+| Order | Projections historiques conservées ; producteur Kafka collectif absent |
+| Inventory | BLOCKED : contrat événementiel indisponible |
 
-`mvn -Danalytics.kafka.integration.bootstrap=localhost:19100 test` active les testsKafka réels sur des topics/groupes uniques et des bases temporaires ; adapter le bootstrap selon votre machine. Le test de copiehistorique n'est activé que par `ANALYTICS_LEGACY_TEST_COPY`, après sauvegardecohérente autorisée. Sans ces prérequis, ne pas présenter les testsignorés comme réussis.
+Les **228 tests** de la suite consolidée ANA02 ont réussi, sans échec ni test ignoré. Compose et Kubernetes ont été réellement validés en isolation. Ces preuves historiques ne constituent pas une nouvelle recette collective ANA03. Le rejeu multi-topics d'un même domaine en une seule passe reste non pris en charge ; aucun offset historique n'est modifié.
 
-Une transactionSQLite committe avant l'offsetKafka ; une panne entre ces deux étapes peut entraîner une relecture, gérée par déduplication. Pas de transactiondistribuée/exactly-once revendiquée, pas de HA, et aucun événementjamaispublié ne peut être reconstruit parAnalytics. Une basevide avec un groupe déjàavancé ne doit pas être interprétée comme un replaycomplet. Utiliser ensemble un **nouveau groupe et une nouvelle base** pour un replayisolé.
-
-Les essaisinterdomaines utilisent des producteurs de tests synthétiques, pas une certification des vrais services partenaires. L'historique du README précédent est conservé séparément ; ses anciens chiffres et commandes ne constituent pas les résultats de cette remise.
+Liens du professeur inchangés : [GitHub](https://github.com/ayoub-hamroudi/MSOA-E-Commerce-Analytics), [Docker Hub](https://hub.docker.com/r/hamroudi/analytics-service). Image finale `hamroudi/analytics-service:2.0.0`, alias `latest` ; 1.0.0 conservée. Aucun historique privé n'est inclus dans le dépôt ou l'image.

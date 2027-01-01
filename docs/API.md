@@ -1,7 +1,9 @@
+> **État courant ANA02 :** runtime MySQL 8.4.13 uniquement, version 2.0.0. Voir [ANA02](ANA02.md) et le README pour les commandes actuelles, la sécurité JWT obligatoire et les preuves. Les passages SQLite et résultats datés ci-dessous sont historiques et ne décrivent pas le runtime actif.
+
 # API Analytics — lecture seule
 
 Base locale : http://127.0.0.1:8087. Accept: application/json recommandé.
-Tous les endpoints ci-dessous utilisent GET ; pas de corps de requête ni de JWT.
+Tous les endpoints ci-dessous utilisent GET ; pas de corps de requête. Un JWT HS256 ADMIN valide est obligatoire pour les rapports, sauf /analytics/status et /analytics/health.
 Aucune route d'écriture ou de remise à zéro des projections n'est exposée.
 
 ## Pagination et erreurs
@@ -10,7 +12,7 @@ events, invalid-events et prices acceptent limit (défaut 50, 1..200) et offset
 (défaut 0, >=0). Types entiers. Valeurs non convertibles/hors plage : 400.
 Pour prices, id est un Long ; ID non convertible : 400 ; produit absent de
 l'historique : 200 avec items=[], pas 404.
-Autres méthodes sur ces routes : 405 MVC ; route inconnue : 404.
+Les méthodes non autorisées sont refusées par Spring Security (401/403 selon authentification) avant MVC. Une route de rapport GET inconnue peut rendre 404 après authentification.
 Une erreur SQL non traduite peut produire 500. Aucun format d'erreur JSON métier
 uniforme n'est défini : ne pas dépendre d'un champ message spécifique Spring Boot.
 
@@ -112,3 +114,13 @@ INVALID_EVENT_ID, KEY_AGGREGATE_MISMATCH, EVENT_ID_CONFLICT.
 Ce booléen indique le cycle de vie du conteneur listener, pas la connectivité ni
 le lag. Après panne de persistance, il devient false. Confirmer le lag par
 kafka-consumer-groups.sh --describe, corriger le stockage et redémarrer le service.
+# Évolution ANA01 (branche, non publiée)
+
+Le profil MySQL ajoute Payment, couverture, consultations transversales, filtres temporels
+et santé ; il protège les rapports par JWT ADMIN. Inventaire et contrats détaillés :
+[ANA01](ANA01.md#api-du-profil-mysql). Les structures historiques ci-dessous restent
+conservées ; elles ne doivent pas être interprétées comme des rapports MySQL publics.
+
+## API multidomaines et sécurité actuelles
+
+Les routes Payment et plateforme, filtres from/to, category/status/domain, erreurs et types sont détaillés dans [ANA01, section API](ANA01.md#api-du-profil-mysql). Les instructions MySQL, sécurité et restauration actuelles sont dans [ANA02](ANA02.md). Le fichier invalid-events reste fermé même à ADMIN par défaut (403) ; pas de réponse sensible anonyme.

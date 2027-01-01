@@ -83,7 +83,7 @@ class OrderPipelineTest {
     }
     @Test void sqlFailureRollsBackReceiptDomainJournalAndProjectionThenAllowsRetry() {
         try(var t=new OrderTestContext(temporary.resolve("rollback.db"))) {
-            t.jdbc.execute("CREATE TRIGGER refuse_orders BEFORE INSERT ON order_observations BEGIN SELECT RAISE(ABORT,'simulated Orders interruption'); END");
+            t.jdbc.execute("CREATE TRIGGER refuse_orders BEFORE INSERT ON order_observations FOR EACH ROW SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='isolated storage interruption'");
             var r=OrderFixtures.record(0,OrderFixtures.event("OrderCreated",EventFixtures.id()));
             assertThrows(org.springframework.dao.DataAccessException.class,()->t.service.process(r));
             for(String table:List.of("received_records","receipt_domains","domain_events","order_observations"))assertEquals(0,t.count(table));

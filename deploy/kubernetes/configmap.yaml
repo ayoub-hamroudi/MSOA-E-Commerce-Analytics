@@ -1,0 +1,20 @@
+{
+  "apiVersion": "v1",
+  "kind": "ConfigMap",
+  "metadata": {
+    "name": "analytics-mysql-config"
+  },
+  "data": {
+    "SPRING_PROFILES_ACTIVE": "mysql",
+    "SERVER_ADDRESS": "0.0.0.0",
+    "SPRING_CONFIG_IMPORT": "configtree:/run/analytics-config/",
+    "ANALYTICS_MYSQL_URL": "jdbc:mysql://analytics-mysql:3306/analytics_db?sslMode=VERIFY_IDENTITY",
+    "ANALYTICS_MYSQL_USER": "analytics_runtime",
+    "ANALYTICS_MYSQL_TRUSTSTORE_URL": "file:/run/mysql-trust/truststore.p12",
+    "KAFKA_BOOTSTRAP_SERVERS": "kafka.default.svc.cluster.local:9092",
+    "ANALYTICS_ENABLED_DOMAINS": "catalog",
+    "ANALYTICS_GROUP_ID": "catalog-analytics-mysql-v2",
+    "ANALYTICS_CONSUMER_ENABLED": "true",
+    "ANALYTICS_MYSQL_MIGRATE": "false"
+  }
+}

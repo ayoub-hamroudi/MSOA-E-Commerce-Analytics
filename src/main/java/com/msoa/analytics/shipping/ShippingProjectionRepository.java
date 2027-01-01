@@ -36,19 +36,20 @@ public class ShippingProjectionRepository {
             before==null?null:before.updatedAt().toString(),e.data().changeOrigin(),e.occurredAt().toString(),String.join(",",flags),receipt);
     }
     private long scalar(String sql){return jdbc.queryForObject(sql,Long.class);}
+    @org.springframework.transaction.annotation.Transactional(readOnly=true)
     public Map<String,Object> statistics(){
         var result=new LinkedHashMap<String,Object>();
         result.put("createdShipmentsObserved",scalar("SELECT count(DISTINCT shipment_id) FROM shipping_observations WHERE event_type='ShipmentCreated'"));
         result.put("createdEventsObserved",scalar("SELECT count(*) FROM shipping_observations WHERE event_type='ShipmentCreated'"));
-        result.put("statusChangesObserved",scalar("SELECT count(*) FROM shipping_observations WHERE event_type='ShipmentStatusChanged'"));
+        result.put("statusChangesObserved",scalar("SELECT count(*) FROM shipping_observations WHERE event_type IN ('ShipmentStatusChanged','ShipmentUpdated')"));
         result.put("distinctShipmentsObserved",scalar("SELECT count(DISTINCT shipment_id) FROM shipping_observations"));
         result.put("distinctOrdersObserved",scalar("SELECT count(DISTINCT order_id) FROM shipping_observations"));
         result.put("shipmentsWithQualityWarnings",scalar("SELECT count(DISTINCT shipment_id) FROM shipping_observations WHERE quality_issues<>''"));
-        result.put("ordersWithMultipleShipmentsObserved",scalar("SELECT count(*) FROM (SELECT order_id FROM shipping_observations GROUP BY order_id HAVING count(DISTINCT shipment_id)>1)"));
+        result.put("ordersWithMultipleShipmentsObserved",scalar("SELECT count(*) FROM (SELECT order_id FROM shipping_observations GROUP BY order_id HAVING count(DISTINCT shipment_id)>1) AS conflicting_orders"));
         var statuses=new TreeMap<String,Long>();
         for(var row:jdbc.queryForList("SELECT status,count(*) AS n FROM shipping_observations o WHERE NOT EXISTS(SELECT 1 FROM shipping_observations newer WHERE newer.shipment_id=o.shipment_id AND newer.received_record_id>o.received_record_id) GROUP BY status"))statuses.put((String)row.get("status"),((Number)row.get("n")).longValue());
         var origins=new TreeMap<String,Long>();
-        for(var row:jdbc.queryForList("SELECT change_origin,count(*) AS n FROM shipping_observations WHERE event_type='ShipmentCreated' GROUP BY change_origin"))origins.put((String)row.get("change_origin"),((Number)row.get("n")).longValue());
+        for(var row:jdbc.queryForList("SELECT COALESCE(change_origin,'NOT_OBSERVED') AS change_origin,count(*) AS n FROM shipping_observations WHERE event_type='ShipmentCreated' GROUP BY COALESCE(change_origin,'NOT_OBSERVED')"))origins.put((String)row.get("change_origin"),((Number)row.get("n")).longValue());
         result.put("shipmentsByLastObservedStatus",statuses);result.put("creationEventsByDeclaredOrigin",origins);result.put("orderingBasis",ORDERING);
         result.put("scope","Observed events only, possibly incomplete; declared RabbitMQ origin does not prove the Payments/RabbitMQ/Shipping workflow; not the Shipping database population or measured physical delivery time");return result;
     }

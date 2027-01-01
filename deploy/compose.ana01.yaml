@@ -1,0 +1,145 @@
+{
+  "name": "analytics-mysql-ana02",
+  "services": {
+    "analytics-mysql": {
+      "image": "mysql:8.4@sha256:40cbe63f35f4ebcf8261d4bf3eceabce8a7d0043fef38b36315206a0c91a60ea",
+      "environment": {
+        "MYSQL_DATABASE": "analytics_db",
+        "MYSQL_USER": "analytics_migrator",
+        "MYSQL_PASSWORD_FILE": "/run/secrets/migrator-password",
+        "MYSQL_ROOT_PASSWORD_FILE": "/run/secrets/root-password"
+      },
+      "secrets": [
+        "root-password",
+        "migrator-password",
+        {
+          "source": "runtime-password",
+          "target": "/run/analytics-bootstrap/runtime-password"
+        }
+      ],
+      "volumes": [
+        "analytics_mysql_v2:/var/lib/mysql",
+        "./kubernetes/10-runtime-user.sh:/docker-entrypoint-initdb.d/10-runtime-user.sh:ro",
+        "${ANALYTICS_MYSQL_TLS_DIR:?Private TLS directory required}:/run/mysql-tls:ro"
+      ],
+      "command": [
+        "--require-secure-transport=ON",
+        "--ssl-ca=/run/mysql-tls/ca.crt",
+        "--ssl-cert=/run/mysql-tls/tls.crt",
+        "--ssl-key=/run/mysql-tls/tls.key"
+      ],
+      "networks": [
+        "database"
+      ],
+      "healthcheck": {
+        "test": [
+          "CMD",
+          "mysqladmin",
+          "ping",
+          "-h",
+          "127.0.0.1",
+          "--silent"
+        ],
+        "interval": "10s",
+        "timeout": "3s",
+        "retries": 30
+      },
+      "mem_limit": "768m",
+      "stop_grace_period": "90s"
+    },
+    "analytics-migrate": {
+      "image": "${ANALYTICS_IMAGE:-hamroudi/analytics-service:2.0.0}",
+      "pull_policy": "never",
+      "entrypoint": [
+        "java",
+        "-Dloader.main=com.msoa.analytics.persistence.MySqlMigrationMain",
+        "-cp",
+        "/app/analytics-service.jar",
+        "org.springframework.boot.loader.launch.PropertiesLauncher"
+      ],
+      "environment": {
+        "ANALYTICS_MYSQL_URL": "jdbc:mysql://analytics-mysql:3306/analytics_db?sslMode=VERIFY_IDENTITY",
+        "ANALYTICS_MYSQL_USER": "analytics_migrator",
+        "ANALYTICS_MYSQL_PASSWORD_FILE": "/run/secrets/migrator-password",
+        "ANALYTICS_MYSQL_TRUSTSTORE_URL": "file:/run/mysql-trust/truststore.p12",
+        "ANALYTICS_MYSQL_TRUSTSTORE_PASSWORD_FILE": "/run/secrets/trust-password"
+      },
+      "secrets": [
+        "migrator-password",
+        "trust-password"
+      ],
+      "volumes": [
+        "${ANALYTICS_MYSQL_TRUST_DIR:?Private trust directory required}:/run/mysql-trust:ro"
+      ],
+      "networks": [
+        "database"
+      ],
+      "depends_on": {
+        "analytics-mysql": {
+          "condition": "service_healthy"
+        }
+      },
+      "restart": "no"
+    },
+    "analytics": {
+      "image": "${ANALYTICS_IMAGE:-hamroudi/analytics-service:2.0.0}",
+      "pull_policy": "never",
+      "environment": {
+        "SPRING_PROFILES_ACTIVE": "mysql",
+        "SERVER_ADDRESS": "0.0.0.0",
+        "SPRING_CONFIG_IMPORT": "configtree:/run/analytics-config/",
+        "ANALYTICS_MYSQL_URL": "jdbc:mysql://analytics-mysql:3306/analytics_db?sslMode=VERIFY_IDENTITY",
+        "ANALYTICS_MYSQL_USER": "analytics_runtime",
+        "ANALYTICS_MYSQL_TRUSTSTORE_URL": "file:/run/mysql-trust/truststore.p12",
+        "KAFKA_BOOTSTRAP_SERVERS": "${KAFKA_BOOTSTRAP_SERVERS:?Reachable Kafka endpoint required}",
+        "ANALYTICS_ENABLED_DOMAINS": "catalog",
+        "ANALYTICS_GROUP_ID": "catalog-analytics-mysql-v2",
+        "ANALYTICS_CONSUMER_ENABLED": "true",
+        "ANALYTICS_MYSQL_MIGRATE": "false"
+      },
+      "volumes": [
+        "${ANALYTICS_RUNTIME_CONFIG_DIR:?Private configtree directory required}:/run/analytics-config:ro",
+        "${ANALYTICS_MYSQL_TRUST_DIR:?Private trust directory required}:/run/mysql-trust:ro"
+      ],
+      "networks": [
+        "database",
+        "events"
+      ],
+      "ports": [
+        "127.0.0.1:${ANALYTICS_HTTP_PORT:-18097}:8087"
+      ],
+      "depends_on": {
+        "analytics-migrate": {
+          "condition": "service_completed_successfully"
+        }
+      },
+      "mem_limit": "512m"
+    }
+  },
+  "volumes": {
+    "analytics_mysql_v2": {}
+  },
+  "networks": {
+    "database": {
+      "internal": true
+    },
+    "events": {
+      "external": true,
+      "name": "${ANALYTICS_EVENTS_NETWORK:?Existing events network required}"
+    }
+  },
+  "secrets": {
+    "root-password": {
+      "file": "${ANALYTICS_SECRETS_DIR:?Private secrets directory required}/root-password"
+    },
+    "migrator-password": {
+      "file": "${ANALYTICS_SECRETS_DIR:?Private secrets directory required}/migrator-password"
+    },
+    "runtime-password": {
+      "file": "${ANALYTICS_SECRETS_DIR:?Private secrets directory required}/runtime-password"
+    },
+    "trust-password": {
+      "file": "${ANALYTICS_SECRETS_DIR:?Private secrets directory required}/trust-password"
+    }
+  }
+}

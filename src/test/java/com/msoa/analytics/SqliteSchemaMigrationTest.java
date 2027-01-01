@@ -99,9 +99,15 @@ class SqliteSchemaMigrationTest {
         Path copy=temporary.resolve("authorized-historical-copy.db");
         Files.copy(Path.of(System.getenv("ANALYTICS_LEGACY_TEST_COPY")),copy);
         var db=new Database(copy);var before=db.snapshot();
+        var allBefore=new java.util.TreeMap<String,Object>();
+        for(String name:db.jdbc.queryForList("SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%' ORDER BY name",String.class)){
+            if(!name.matches("[a-z_]+"))throw new IllegalStateException("Unexpected archival table name");
+            allBefore.put(name,db.jdbc.queryForList("SELECT * FROM "+name+" ORDER BY rowid"));
+        }
         assertFalse(before.get("business_events").isEmpty(),"Use an isolated populated historical backup");
         db.migrator.migrate(true);assertEquals(before,db.snapshot());db.migrator.migrate(false);assertEquals(before,db.snapshot());
-        assertEquals(before.get("business_events").size(),db.jdbc.queryForObject("SELECT count(*) FROM domain_events",Integer.class));
+        for(var entry:allBefore.entrySet())assertEquals(entry.getValue(),db.jdbc.queryForList("SELECT * FROM "+entry.getKey()+" ORDER BY rowid"),"All V4 domains and ledger must remain unchanged");
+        assertTrue(db.jdbc.queryForObject("SELECT count(*) FROM domain_events",Integer.class)>=before.get("business_events").size(),"V4 may additionally contain Auth/Orders/Shipping; never drop those domains");
         assertEquals(List.of("ok"),db.jdbc.queryForList("PRAGMA integrity_check",String.class));
         assertTrue(db.jdbc.queryForList("PRAGMA foreign_key_check").isEmpty());
     }

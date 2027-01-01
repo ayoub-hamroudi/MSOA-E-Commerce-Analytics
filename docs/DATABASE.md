@@ -1,3 +1,5 @@
+> **État courant ANA02 :** runtime MySQL 8.4.13 uniquement, candidat local 2.0.0. Voir [ANA02](ANA02.md) et le README pour les commandes actuelles, la sécurité JWT obligatoire et les preuves. Les passages SQLite et résultats datés ci-dessous sont historiques et ne décrivent pas le runtime actif.
+
 # Base SQLite indépendante Analytics
 
 Fichier local par défaut : data/analytics.db, relatif à analytics-service.

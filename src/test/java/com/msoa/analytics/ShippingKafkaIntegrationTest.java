@@ -34,8 +34,8 @@ class ShippingKafkaIntegrationTest {
     final String authTopic="analytics-auth-it-"+EventFixtures.id();
     final String catalogTopic="analytics-catalog-it-"+EventFixtures.id();
     ConfigurableApplicationContext start(Path db,String group,String og,String ag,String cg){
-        return new SpringApplicationBuilder(AnalyticsApplication.class).web(WebApplicationType.NONE).run(
-            "--spring.datasource.url=jdbc:sqlite:"+db.toAbsolutePath(),"--spring.kafka.bootstrap-servers="+bootstrap,
+        return new SpringApplicationBuilder(AnalyticsApplication.class).web(WebApplicationType.NONE).initializers(c->MysqlHistoricalTestSupport.configure(c,db)).run(
+            "--spring.kafka.bootstrap-servers="+bootstrap,
             "--analytics.domains.enabled=catalog,auth,orders,shipping","--analytics.shipping.mode=test","--analytics.orders.mode=test","--analytics.auth.mode=test",
             "--analytics.domains.shipping.topic="+shippingTopic,"--analytics.domains.shipping.group-id="+group,
             "--analytics.domains.orders.topic="+ordersTopic,"--analytics.domains.orders.group-id="+og,
@@ -77,7 +77,7 @@ class ShippingKafkaIntegrationTest {
             try(var context=start(first,group,og,ag,cg)){
                 var jdbc=context.getBean(JdbcTemplate.class);await(()->count(jdbc,"received_records")==13);await(()->committed(admin,group,partition)==6);assertEquals(4,count(jdbc,"shipping_observations"));
                 assertEquals(ShippingReceiptPayloadPolicy.REDACTED,jdbc.queryForObject("SELECT raw_payload FROM received_records WHERE topic=? AND status='REJECTED'",String.class,shippingTopic));
-                jdbc.execute("CREATE TRIGGER interrupt_shipping BEFORE INSERT ON shipping_observations BEGIN SELECT RAISE(ABORT,'simulated Shipping storage interruption'); END");
+                jdbc.execute("CREATE TRIGGER interrupt_shipping BEFORE INSERT ON shipping_observations FOR EACH ROW SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='isolated storage interruption'");
                 send(producer,shippingTopic,a,ShippingFixtures.event("ShipmentStatusChanged",EventFixtures.id(),a,oa,"SHIPPED","IN_TRANSIT","REST_STATUS","2026-12-09T12:02:00Z","2026-12-09T12:01:00Z","2026-12-09T12:02:00Z"));
                 var listener=context.getBean(KafkaListenerEndpointRegistry.class).getListenerContainer("shippingAnalytics");await(()->!listener.isRunning());
                 assertEquals(6,committed(admin,group,partition));assertEquals(13,count(jdbc,"received_records"));assertEquals(4,count(jdbc,"shipping_observations"));

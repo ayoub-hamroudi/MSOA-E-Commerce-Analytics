@@ -34,8 +34,8 @@ class AuthKafkaIntegrationTest {
     final String authTopic="analytics-auth-it-"+EventFixtures.id();
     final String catalogTopic="analytics-catalog-it-"+EventFixtures.id();
     ConfigurableApplicationContext start(Path db,String authGroup,String catalogGroup) {
-        return new SpringApplicationBuilder(AnalyticsApplication.class).web(WebApplicationType.NONE).run(
-                "--spring.datasource.url=jdbc:sqlite:"+db.toAbsolutePath(),"--spring.kafka.bootstrap-servers="+bootstrap,
+        return new SpringApplicationBuilder(AnalyticsApplication.class).web(WebApplicationType.NONE).initializers(c->MysqlHistoricalTestSupport.configure(c,db)).run(
+                "--spring.kafka.bootstrap-servers="+bootstrap,
                 "--analytics.domains.enabled=catalog,auth","--analytics.auth.mode=test",
                 "--analytics.domains.auth.topic="+authTopic,"--analytics.domains.auth.group-id="+authGroup,
                 "--analytics.topic="+catalogTopic,"--spring.kafka.consumer.group-id="+catalogGroup,
@@ -68,7 +68,7 @@ class AuthKafkaIntegrationTest {
                 assertEquals(1L,auth.statistics().get("registeredUsersObserved"));assertEquals(1L,auth.statistics().get("successfulLogins"));assertEquals(1L,auth.statistics().get("failedLogins"));
                 assertEquals(1L,context.getBean(AnalyticsRepository.class).statistics().get("acceptedEvents"));
                 assertEquals(AuthReceiptPayloadPolicy.REDACTED,jdbc.queryForObject("SELECT raw_payload FROM received_records WHERE status='REJECTED'",String.class));
-                jdbc.execute("CREATE TRIGGER interrupt_auth BEFORE INSERT ON auth_observations BEGIN SELECT RAISE(ABORT,'simulated Auth storage interruption'); END");
+                jdbc.execute("CREATE TRIGGER interrupt_auth BEFORE INSERT ON auth_observations FOR EACH ROW SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='isolated storage interruption'");
                 send(producer,authTopic,AuthFixtures.USER,AuthFixtures.event("LoginSucceeded",EventFixtures.id()));
                 var listener=context.getBean(KafkaListenerEndpointRegistry.class).getListenerContainer("authAnalytics");
                 await(()->!listener.isRunning());assertEquals(5,committed(admin,group,partition));assertEquals(6,count(jdbc,"received_records"));

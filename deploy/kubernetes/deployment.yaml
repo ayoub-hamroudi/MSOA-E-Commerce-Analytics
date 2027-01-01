@@ -1,0 +1,131 @@
+{
+  "apiVersion": "apps/v1",
+  "kind": "Deployment",
+  "metadata": {
+    "name": "analytics"
+  },
+  "spec": {
+    "replicas": 1,
+    "strategy": {
+      "type": "Recreate"
+    },
+    "selector": {
+      "matchLabels": {
+        "app": "analytics"
+      }
+    },
+    "template": {
+      "metadata": {
+        "labels": {
+          "app": "analytics"
+        }
+      },
+      "spec": {
+        "automountServiceAccountToken": false,
+        "terminationGracePeriodSeconds": 35,
+        "securityContext": {
+          "runAsNonRoot": true,
+          "runAsUser": 10001,
+          "runAsGroup": 10001,
+          "fsGroup": 10001,
+          "seccompProfile": {
+            "type": "RuntimeDefault"
+          }
+        },
+        "containers": [
+          {
+            "name": "analytics",
+            "image": "hamroudi/analytics-service:2.0.0",
+            "imagePullPolicy": "Never",
+            "ports": [
+              {
+                "name": "http",
+                "containerPort": 8087
+              }
+            ],
+            "envFrom": [
+              {
+                "configMapRef": {
+                  "name": "analytics-mysql-config"
+                }
+              }
+            ],
+            "volumeMounts": [
+              {
+                "name": "config",
+                "mountPath": "/run/analytics-config",
+                "readOnly": true
+              },
+              {
+                "name": "trust",
+                "mountPath": "/run/mysql-trust",
+                "readOnly": true
+              }
+            ],
+            "securityContext": {
+              "allowPrivilegeEscalation": false,
+              "capabilities": {
+                "drop": [
+                  "ALL"
+                ]
+              }
+            },
+            "resources": {
+              "requests": {
+                "cpu": "100m",
+                "memory": "256Mi"
+              },
+              "limits": {
+                "cpu": "750m",
+                "memory": "512Mi"
+              }
+            },
+            "startupProbe": {
+              "tcpSocket": {
+                "port": "http"
+              },
+              "periodSeconds": 5,
+              "failureThreshold": 60
+            },
+            "readinessProbe": {
+              "httpGet": {
+                "path": "/analytics/health",
+                "port": "http"
+              },
+              "periodSeconds": 10,
+              "timeoutSeconds": 8
+            },
+            "livenessProbe": {
+              "tcpSocket": {
+                "port": "http"
+              },
+              "periodSeconds": 15
+            }
+          }
+        ],
+        "volumes": [
+          {
+            "name": "trust",
+            "secret": {
+              "secretName": "analytics-mysql-trust",
+              "defaultMode": 288,
+              "items": [
+                {
+                  "key": "truststore.p12",
+                  "path": "truststore.p12"
+                }
+              ]
+            }
+          },
+          {
+            "name": "config",
+            "secret": {
+              "secretName": "analytics-runtime-config",
+              "defaultMode": 288
+            }
+          }
+        ]
+      }
+    }
+  }
+}

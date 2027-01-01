@@ -13,7 +13,7 @@ import java.util.Set;
 public class AuthKafkaConfiguration {
     @Bean public AuthEventValidator authEventValidator(JsonMapper mapper) { return new AuthEventValidator(mapper); }
     @Bean public EventDomainHandler authUserHandler(AuthRuntimeSettings settings,AuthEventValidator validator,AuthProjectionRepository repository) {
-        return new AuthEventHandler(settings.topic(),"User",Set.of("UserRegistered","LoginSucceeded"),validator,repository);
+        return new AuthEventHandler(settings.topic(),"User",Set.of("UserRegistered","UserCreated","LoginSucceeded"),validator,repository);
     }
     @Bean public EventDomainHandler authAttemptHandler(AuthRuntimeSettings settings,AuthEventValidator validator,AuthProjectionRepository repository) {
         return new AuthEventHandler(settings.topic(),"AuthenticationAttempt",Set.of("LoginFailed"),validator,repository);

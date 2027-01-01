@@ -5,7 +5,7 @@ import com.msoa.analytics.orders.*;
 import com.msoa.analytics.contract.EnvelopeReader;
 import com.msoa.analytics.event.CatalogEventParser;
 import com.msoa.analytics.ingestion.*;
-import com.msoa.analytics.persistence.SqliteSchemaMigrator;
+
 import com.msoa.analytics.projection.CatalogEventHandler;
 import com.msoa.analytics.repository.AnalyticsRepository;
 import com.msoa.analytics.service.EventProcessingService;
@@ -27,9 +27,8 @@ final class OrderTestContext implements AutoCloseable {
     final AuthProjectionRepository auth;
     final OrderProjectionRepository orders;
     OrderTestContext(Path file) {
-        var ds=new DriverManagerDataSource("jdbc:sqlite:"+file.toAbsolutePath()+"?foreign_keys=on");jdbc=new JdbcTemplate(ds);
+        var ds=MysqlHistoricalTestSupport.source(file);jdbc=new JdbcTemplate(ds);
         var mapper=new JsonMapper();var parser=new CatalogEventParser(mapper);var tx=new JdbcTransactionManager(ds);
-        new SqliteSchemaMigrator(jdbc,tx,parser).migrateToLatest(true);
         orders=new OrderProjectionRepository(jdbc);auth=new AuthProjectionRepository(jdbc);var validator=new AuthEventValidator(mapper);
         List<EventDomainHandler> handlers=List.of(new CatalogEventHandler(parser,mapper,jdbc,"isolated-unit-topic"),
                 new AuthEventHandler(AuthFixtures.AUTH_TOPIC,"User",Set.of("UserRegistered","LoginSucceeded"),validator,auth),
@@ -44,7 +43,7 @@ final class OrderTestContext implements AutoCloseable {
         context.registerBean(AuthReceiptPayloadPolicy.class,(Supplier<AuthReceiptPayloadPolicy>)()->new AuthReceiptPayloadPolicy(AuthFixtures.AUTH_TOPIC));
         context.registerBean(OrderReceiptPayloadPolicy.class,(Supplier<OrderReceiptPayloadPolicy>)()->new OrderReceiptPayloadPolicy(OrderFixtures.TOPIC));
         context.register(ProcessingTestContext.Transactions.class,EnvelopeReader.class,EventProcessingService.class,AnalyticsRepository.class);
-        context.refresh();service=context.getBean(EventProcessingService.class);catalog=context.getBean(AnalyticsRepository.class);
+        context.getEnvironment().setActiveProfiles("mysql");context.register(com.msoa.analytics.persistence.MySqlIngestionSupport.class);context.refresh();service=context.getBean(EventProcessingService.class);catalog=context.getBean(AnalyticsRepository.class);
     }
     long count(String table) { return jdbc.queryForObject("SELECT count(*) FROM "+table,Long.class); }
     public void close() { context.close(); }

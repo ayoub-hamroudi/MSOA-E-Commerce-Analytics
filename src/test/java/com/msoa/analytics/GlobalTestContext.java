@@ -3,7 +3,7 @@ package com.msoa.analytics;
 import com.msoa.analytics.contract.*;
 import com.msoa.analytics.event.*;
 import com.msoa.analytics.ingestion.*;
-import com.msoa.analytics.persistence.SqliteSchemaMigrator;
+
 import com.msoa.analytics.projection.CatalogEventHandler;
 import com.msoa.analytics.repository.AnalyticsRepository;
 import com.msoa.analytics.service.EventProcessingService;
@@ -26,12 +26,11 @@ final class GlobalTestContext implements AutoCloseable {
     final AnalyticsRepository repository;
     static final String CAT = "isolated-unit-topic";
     GlobalTestContext(Path path, boolean brokenFixture) {
-        var source = new DriverManagerDataSource("jdbc:sqlite:" + path.toAbsolutePath() + "?foreign_keys=on");
+        var source = MysqlHistoricalTestSupport.source(path);
         jdbc = new JdbcTemplate(source);
         var mapper = new JsonMapper(); var parser = new CatalogEventParser(mapper);
         var tx = new JdbcTransactionManager(source);
-        new SqliteSchemaMigrator(jdbc, tx, parser).migrate(true);
-        jdbc.execute("CREATE TABLE IF NOT EXISTS fixture_projection(source TEXT,aggregate_type TEXT,aggregate_id TEXT,applied_events INTEGER,last_event_id TEXT,PRIMARY KEY(source,aggregate_type,aggregate_id))");
+        jdbc.execute("CREATE TABLE IF NOT EXISTS fixture_projection(source VARCHAR(128),aggregate_type VARCHAR(64),aggregate_id VARCHAR(128),applied_events INTEGER,last_event_id VARCHAR(36),PRIMARY KEY(source,aggregate_type,aggregate_id))");
         List<EventDomainHandler> handlers = List.of(new CatalogEventHandler(parser,mapper,jdbc,CAT),
                 new FixtureHandler(jdbc,mapper,"fixture-orders","fixture-orders-topic",brokenFixture),
                 new FixtureHandler(jdbc,mapper,"fixture-shipping","fixture-shipping-topic",false),
@@ -46,7 +45,7 @@ final class GlobalTestContext implements AutoCloseable {
         context.registerBean("transactionManager",JdbcTransactionManager.class,(Supplier<JdbcTransactionManager>) () -> tx);
         context.registerBean(EventDomainRegistry.class,(Supplier<EventDomainRegistry>) () -> new EventDomainRegistry(handlers));
         context.register(ProcessingTestContext.Transactions.class,EnvelopeReader.class,EventProcessingService.class,AnalyticsRepository.class);
-        context.refresh();service=context.getBean(EventProcessingService.class);repository=context.getBean(AnalyticsRepository.class);
+        context.getEnvironment().setActiveProfiles("mysql");context.register(com.msoa.analytics.persistence.MySqlIngestionSupport.class);context.refresh();service=context.getBean(EventProcessingService.class);repository=context.getBean(AnalyticsRepository.class);
     }
     long count(String table) { return jdbc.queryForObject("SELECT count(*) FROM "+table,Long.class); }
     public void close() { context.close(); }
@@ -68,7 +67,7 @@ final class GlobalTestContext implements AutoCloseable {
         }
         public void project(ValidatedDomainEvent event,long receipt) {
             var e=event.envelope();
-            jdbc.update("INSERT INTO fixture_projection VALUES(?,?,?,1,?) ON CONFLICT(source,aggregate_type,aggregate_id) DO UPDATE SET applied_events=applied_events+1,last_event_id=excluded.last_event_id",
+            jdbc.update("INSERT INTO fixture_projection VALUES(?,?,?,1,?) ON DUPLICATE KEY UPDATE applied_events=applied_events+1,last_event_id=VALUES(last_event_id)",
                     e.source(),e.aggregateType(),e.aggregateId(),e.eventId().toString());
             if(broken) throw new IllegalStateException("simulated projection interruption");
         }

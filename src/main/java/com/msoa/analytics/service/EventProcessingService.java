@@ -20,18 +20,23 @@ public class EventProcessingService {
     private final EventDomainRegistry domains;
     private final CatalogEventParser catalogParser;
     private final java.util.List<com.msoa.analytics.ingestion.ReceiptPayloadPolicy> payloadPolicies;
+    private final com.msoa.analytics.persistence.MySqlIngestionSupport mysql;
     public EventProcessingService(JdbcTemplate jdbc, EnvelopeReader reader, EventDomainRegistry domains, CatalogEventParser catalogParser,
-            org.springframework.beans.factory.ObjectProvider<com.msoa.analytics.ingestion.ReceiptPayloadPolicy> policies) {
+            org.springframework.beans.factory.ObjectProvider<com.msoa.analytics.ingestion.ReceiptPayloadPolicy> policies,
+            org.springframework.beans.factory.ObjectProvider<com.msoa.analytics.persistence.MySqlIngestionSupport> mysql) {
         this.jdbc = jdbc; this.reader = reader; this.domains = domains; this.catalogParser = catalogParser;
         this.payloadPolicies=policies.orderedStream().toList();
+        this.mysql=mysql.getObject();
     }
     @Transactional
     public String process(ConsumerRecord<String, String> record) {
         if (record == null || record.topic() == null || record.topic().isBlank() || record.partition() < 0 || record.offset() < 0)
             throw new IllegalArgumentException("Invalid Kafka coordinates: durable receipt impossible");
+        mysql.lock(); // First statement: serializes read-before-insert and projections across transactions.
         var previous = jdbc.queryForList("SELECT status FROM received_records WHERE topic=? AND partition_number=? AND record_offset=?",
                 String.class, record.topic(), record.partition(), record.offset());
         if (!previous.isEmpty()) return previous.get(0);
+        if(record.value()!=null && record.value().length()>262144){receipt(record,"REJECTED","PAYLOAD_TOO_LARGE",null);return "REJECTED";}
         ValidatedDomainEvent event;
         EventDomainHandler handler;
         try {
@@ -59,17 +64,15 @@ public class EventProcessingService {
         jdbc.update("INSERT INTO domain_events(event_id,schema_version,source,event_type,aggregate_type,aggregate_id,occurred_at,payload_json,fingerprint,fingerprint_version,received_record_id) VALUES(?,?,?,?,?,?,?,?,?,?,?)",
                 id, e.schemaVersion(), e.source(), e.eventType(), e.aggregateType(), e.aggregateId(), e.occurredAt().toString(),
                 event.canonicalPayload(), fingerprint, event.fingerprintVersion(), receiptId);
+        mysql.eventTime(event);
         handler.project(event, receiptId);
         return "ACCEPTED";
     }
     private long receipt(ConsumerRecord<String, String> record, String status, String reason, String id) {
         String storedPayload=record.value();
+        if("PAYLOAD_TOO_LARGE".equals(reason))storedPayload="[REDACTED_OVERSIZE_PAYLOAD]";
         for (var policy:payloadPolicies) storedPayload=policy.store(record.topic(),storedPayload,status);
-        long receiptId = jdbc.queryForObject("""
-                INSERT INTO received_records(topic,partition_number,record_offset,message_key,raw_payload,received_at,status,reason,event_id)
-                VALUES(?,?,?,?,?,?,?,?,?) RETURNING id
-                """, Long.class, record.topic(), record.partition(), record.offset(), record.key(), storedPayload,
-                Instant.now().toString(), status, reason, id);
+        long receiptId = mysql.receipt(record,storedPayload,status,reason,id);
         jdbc.update("INSERT INTO receipt_domains(received_record_id,source) VALUES(?,?)", receiptId, domains.sourceForTopic(record.topic()));
         return receiptId;
     }

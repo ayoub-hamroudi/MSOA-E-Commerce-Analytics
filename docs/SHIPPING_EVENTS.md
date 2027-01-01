@@ -99,3 +99,8 @@ $env:ANALYTICS_LEGACY_TEST_COPY='<copie-historique-isolee>'
 BrokerB5 désormais arrêté. Sans bootstrap,4 cas Kafka ignorés ; sans copie,1 cas
 legacy ignoré. Ne pas annoncer208 réussites dans ce cas. Aucun commit/push,
 développement B6, Gateway, Dockerfile ou Compose dans B5.
+# Complément ANA01
+
+Le candidat MySQL accepte ShipmentUpdated et l’absence d’origine dans les événements
+réels. Une origine non observée reste NULL, sans attribution REST/RabbitMQ inventée.
+Les formats historiques ci-dessous restent pris en charge. Voir [ANA01](ANA01.md).

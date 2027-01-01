@@ -78,7 +78,7 @@ class AuthPipelineTest {
     }
     @Test void projectionFailureRollsBackAllEffectsAndAllowsSameRecordToResume() {
         try(var t=new AuthTestContext(temporary.resolve("rollback.db"))) {
-            t.jdbc.execute("CREATE TRIGGER refuse_auth BEFORE INSERT ON auth_observations BEGIN SELECT RAISE(ABORT,'simulated auth projection failure'); END");
+            t.jdbc.execute("CREATE TRIGGER refuse_auth BEFORE INSERT ON auth_observations FOR EACH ROW SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='isolated storage interruption'");
             var record=AuthFixtures.record(0,"UserRegistered",EventFixtures.id());
             assertThrows(org.springframework.dao.DataAccessException.class,()->t.service.process(record));
             for(String table:List.of("received_records","receipt_domains","domain_events","auth_observations"))assertEquals(0,t.count(table));

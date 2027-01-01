@@ -27,6 +27,7 @@ public class OrderProjectionRepository {
             after.total().toPlainString(),after.standalone()?1:0,e.data().changeOrigin(),e.occurredAt().toString(),String.join(",",issues),receipt);
     }
     private long scalar(String sql) { return jdbc.queryForObject(sql,Long.class); }
+    @org.springframework.transaction.annotation.Transactional(readOnly=true)
     public Map<String,Object> statistics() {
         var result=new LinkedHashMap<String,Object>();
         result.put("createdOrdersObserved",scalar("SELECT count(DISTINCT order_id) FROM order_observations WHERE event_type='OrderCreated'"));

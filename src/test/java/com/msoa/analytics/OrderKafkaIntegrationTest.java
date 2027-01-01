@@ -32,8 +32,8 @@ class OrderKafkaIntegrationTest {
     final String authTopic="analytics-auth-it-"+EventFixtures.id();
     final String catalogTopic="analytics-catalog-it-"+EventFixtures.id();
     ConfigurableApplicationContext start(Path db,String group,String authGroup,String catalogGroup) {
-        return new SpringApplicationBuilder(AnalyticsApplication.class).web(WebApplicationType.NONE).run(
-            "--spring.datasource.url=jdbc:sqlite:"+db.toAbsolutePath(),"--spring.kafka.bootstrap-servers="+bootstrap,
+        return new SpringApplicationBuilder(AnalyticsApplication.class).web(WebApplicationType.NONE).initializers(c->MysqlHistoricalTestSupport.configure(c,db)).run(
+            "--spring.kafka.bootstrap-servers="+bootstrap,
             "--analytics.domains.enabled=catalog,auth,orders","--analytics.orders.mode=test","--analytics.auth.mode=test",
             "--analytics.domains.orders.topic="+ordersTopic,"--analytics.domains.orders.group-id="+group,
             "--analytics.domains.auth.topic="+authTopic,"--analytics.domains.auth.group-id="+authGroup,
@@ -77,7 +77,7 @@ class OrderKafkaIntegrationTest {
                 var jdbc=context.getBean(JdbcTemplate.class);await(()->count(jdbc,"received_records")==11);await(()->committed(admin,group,partition)==7);
                 assertEquals(5,count(jdbc,"order_observations"));
                 assertEquals(OrderReceiptPayloadPolicy.REDACTED,jdbc.queryForObject("SELECT raw_payload FROM received_records WHERE topic=? AND status='REJECTED'",String.class,ordersTopic));
-                jdbc.execute("CREATE TRIGGER interrupt_orders BEFORE INSERT ON order_observations BEGIN SELECT RAISE(ABORT,'simulated Orders storage interruption'); END");
+                jdbc.execute("CREATE TRIGGER interrupt_orders BEFORE INSERT ON order_observations FOR EACH ROW SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='isolated storage interruption'");
                 send(producer,ordersTopic,b,OrderFixtures.event("OrderStatusChanged",EventFixtures.id(),b,"PENDING_PAYMENT","PAID",true,"STATUS_PATCH","2026-12-09T12:05:00Z"));
                 var listener=context.getBean(KafkaListenerEndpointRegistry.class).getListenerContainer("ordersAnalytics");await(()->!listener.isRunning());
                 assertEquals(7,committed(admin,group,partition));assertEquals(11,count(jdbc,"received_records"));assertEquals(5,count(jdbc,"order_observations"));

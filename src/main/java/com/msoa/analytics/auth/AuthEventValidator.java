@@ -13,7 +13,7 @@ public class AuthEventValidator {
     public AuthEventValidator(JsonMapper mapper) { this.mapper = mapper; }
     public record ValidatedAuthEvent(EventEnvelope envelope, AuthEvent event, String canonicalPayload)
             implements ValidatedDomainEvent {
-        public String fingerprintVersion() { return "auth-v1"; }
+        public String fingerprintVersion() { return event.eventType().equals("UserCreated") ? "auth-producer-v1" : "auth-v1"; }
     }
     public ValidatedAuthEvent validate(EventEnvelope e, JsonNode original) {
         exact(original, Set.of("schemaVersion","eventId","eventType","occurredAt","source","aggregateType","aggregateId","data"));
@@ -25,6 +25,17 @@ public class AuthEventValidator {
         JsonNode after = e.data().get("after");
         AuthEvent.After details;
         switch (e.eventType()) {
+            case "UserCreated" -> {
+                require(e.aggregateType().equals("User"), "INVALID_AGGREGATE_TYPE");
+                exact(after, Set.of("id","role","createdAt"));
+                require(string(after,"id").equals(e.aggregateId()), "AUTH_USER_ID_MISMATCH");
+                String role = string(after,"role");
+                require(Set.of("CUSTOMER","ADMIN").contains(role), "UNSUPPORTED_REGISTRATION_ROLE");
+                java.time.Instant created;
+                try { created = java.time.Instant.parse(string(after,"createdAt")); }
+                catch (java.time.DateTimeException ex) { throw new EventValidationException("INVALID_AUTH_CREATED_AT"); }
+                details = new AuthEvent.Created(e.aggregateId(),role,created);
+            }
             case "UserRegistered" -> {
                 require(e.aggregateType().equals("User"), "INVALID_AGGREGATE_TYPE");
                 exact(after, Set.of("id","role"));

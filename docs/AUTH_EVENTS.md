@@ -124,3 +124,8 @@ conservés. Compilation et208 tests réussis (155 existants+53 B5), aucun ignor�
 Kafka réel privé avec Producer Java synthétique ; Producer Django Shipping NON
 INTÉGRÉ faute d’accord du responsable. Payments→RabbitMQ→Shipping→Kafka→Analytics
 NON VÉRIFIÉ. Rabbit et gRPC ne sont ni modifiés ni remplacés. Aucun travail B6.
+# Complément ANA01
+
+UserCreated réel et ses seuls champs id/role/createdAt sont pris en charge dans le
+candidat MySQL, en plus des contrats historiques ci-dessous. Aucune donnée de profil
+ni faux événement de login ajouté. Voir [ANA01](ANA01.md).

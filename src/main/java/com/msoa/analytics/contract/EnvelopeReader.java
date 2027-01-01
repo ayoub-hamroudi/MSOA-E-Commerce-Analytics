@@ -30,7 +30,9 @@ public class EnvelopeReader {
         String source = string(node, "source"), type = string(node, "eventType"), aggregateType = string(node, "aggregateType");
         require(!source.isBlank() && !type.isBlank() && !aggregateType.isBlank(), "BLANK_ENVELOPE_FIELD");
         JsonNode data = node.path("data");
-        require(data.isObject() && data.has("before") && data.has("after"), "INVALID_DATA");
+        boolean payment = source.equals("payments-service") && aggregateType.equals("Payment")
+                && java.util.Set.of("PaymentCompleted", "PaymentRefunded").contains(type);
+        require(data.isObject() && data.has("after") && (payment || data.has("before")), "INVALID_DATA");
         return new EventEnvelope(1, id, type, occurred, source, aggregateType, aggregate, data);
     }
     private String string(JsonNode n, String field) {

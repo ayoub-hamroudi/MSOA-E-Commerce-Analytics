@@ -1,0 +1,26 @@
+{
+  "apiVersion": "kustomize.config.k8s.io/v1beta1",
+  "kind": "Kustomization",
+  "namespace": "dsbd-analytics-ana02",
+  "resources": [
+    "namespace.yaml",
+    "configmap.yaml",
+    "mysql-service.yaml",
+    "mysql-statefulset.yaml",
+    "migration-job.yaml",
+    "deployment.yaml",
+    "service.yaml",
+    "kafka-alias.yaml"
+  ],
+  "configMapGenerator": [
+    {
+      "name": "analytics-mysql-init",
+      "files": [
+        "10-runtime-user.sh"
+      ]
+    }
+  ],
+  "generatorOptions": {
+    "disableNameSuffixHash": true
+  }
+}

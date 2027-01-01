@@ -10,7 +10,7 @@ public class ShipmentEventValidator {
     private final JsonMapper mapper;
     public ShipmentEventValidator(JsonMapper mapper){this.mapper=mapper;}
     public record ValidatedShipmentEvent(EventEnvelope envelope,ShipmentEvent event,String canonicalPayload) implements ValidatedDomainEvent {
-        public String fingerprintVersion(){return "shipping-v1";}
+        public String fingerprintVersion(){return event.data().changeOrigin()==null ? "shipping-producer-v1" : "shipping-v1";}
     }
     public static final Map<String,Set<String>> TRANSITIONS=Map.of(
         "PREPARING",Set.of("SHIPPED","CANCELLED"),"SHIPPED",Set.of("IN_TRANSIT"),
@@ -20,20 +20,28 @@ public class ShipmentEventValidator {
         require(e.schemaVersion()==1 && e.source().equals("shipping-service") && e.aggregateType().equals("Shipment"),"INVALID_SHIPPING_ENVELOPE");
         try{require(UUID.fromString(e.aggregateId()).toString().equals(e.aggregateId()),"INVALID_SHIPMENT_ID");}
         catch(IllegalArgumentException ex){throw new EventValidationException("INVALID_SHIPMENT_ID");}
-        exact(e.data(),Set.of("before","after","changeOrigin"));
+        boolean observedOrigin = e.data().has("changeOrigin");
+        exact(e.data(),observedOrigin ? Set.of("before","after","changeOrigin") : Set.of("before","after"));
+        require(observedOrigin || Set.of("ShipmentCreated","ShipmentUpdated").contains(e.eventType()),"SHIPMENT_ORIGIN_REQUIRED_FOR_LEGACY");
         var before=snapshot(e.data().get("before"),e.aggregateId());var after=snapshot(e.data().get("after"),e.aggregateId());
-        require(after!=null,"SHIPMENT_AFTER_REQUIRED");String origin=string(e.data(),"changeOrigin");
+        require(after!=null,"SHIPMENT_AFTER_REQUIRED");String origin=observedOrigin ? string(e.data(),"changeOrigin") : null;
         switch(e.eventType()){
-            case "ShipmentCreated" -> require(before==null && after.status().equals("PREPARING") && Set.of("REST_CREATE","RABBITMQ_PAYMENT").contains(origin),"INVALID_SHIPMENT_CREATION");
-            case "ShipmentStatusChanged" -> {
+            case "ShipmentCreated" -> require(before==null && after.status().equals("PREPARING") && (!observedOrigin || Set.of("REST_CREATE","RABBITMQ_PAYMENT").contains(origin)),"INVALID_SHIPMENT_CREATION");
+            case "ShipmentStatusChanged", "ShipmentUpdated" -> {
                 require(before!=null && TRANSITIONS.get(before.status()).contains(after.status()),"INVALID_SHIPMENT_TRANSITION");
                 require(before.orderId().equals(after.orderId()) && before.createdAt().equals(after.createdAt()),"SHIPMENT_IMMUTABLE_FIELDS_CHANGED");
-                require(origin.equals("REST_STATUS"),"INVALID_SHIPMENT_CHANGE_ORIGIN");
+                require(!observedOrigin || origin.equals("REST_STATUS"),"INVALID_SHIPMENT_CHANGE_ORIGIN");
             }
             default -> throw new EventValidationException("UNSUPPORTED_EVENT_TYPE");
         }
         var event=new ShipmentEvent(1,e.eventId(),e.eventType(),e.occurredAt(),e.source(),e.aggregateType(),e.aggregateId(),new ShipmentEvent.Data(before,after,origin));
-        return new ValidatedShipmentEvent(e,event,mapper.writeValueAsString(event));
+        String canonical=mapper.writeValueAsString(event);
+        if(!observedOrigin) {
+            var root=(tools.jackson.databind.node.ObjectNode)mapper.readTree(canonical);
+            ((tools.jackson.databind.node.ObjectNode)root.get("data")).remove("changeOrigin");
+            canonical=mapper.writeValueAsString(root);
+        }
+        return new ValidatedShipmentEvent(e,event,canonical);
     }
     private ShipmentEvent.Snapshot snapshot(JsonNode n,String id){
         if(n.isNull())return null;

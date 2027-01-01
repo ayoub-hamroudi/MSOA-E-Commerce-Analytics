@@ -1,0 +1,137 @@
+{
+  "apiVersion": "batch/v1",
+  "kind": "Job",
+  "metadata": {
+    "name": "analytics-mysql-migrate"
+  },
+  "spec": {
+    "backoffLimit": 4,
+    "template": {
+      "spec": {
+        "restartPolicy": "Never",
+        "automountServiceAccountToken": false,
+        "securityContext": {
+          "runAsNonRoot": true,
+          "runAsUser": 10001,
+          "runAsGroup": 10001,
+          "fsGroup": 10001,
+          "seccompProfile": {
+            "type": "RuntimeDefault"
+          }
+        },
+        "containers": [
+          {
+            "name": "migrate",
+            "image": "hamroudi/analytics-service:2.0.0",
+            "imagePullPolicy": "Never",
+            "command": [
+              "java",
+              "-Dloader.main=com.msoa.analytics.persistence.MySqlMigrationMain",
+              "-cp",
+              "/app/analytics-service.jar",
+              "org.springframework.boot.loader.launch.PropertiesLauncher"
+            ],
+            "env": [
+              {
+                "name": "ANALYTICS_MYSQL_URL",
+                "value": "jdbc:mysql://analytics-mysql:3306/analytics_db?sslMode=VERIFY_IDENTITY"
+              },
+              {
+                "name": "ANALYTICS_MYSQL_USER",
+                "value": "analytics_migrator"
+              },
+              {
+                "name": "ANALYTICS_MYSQL_PASSWORD_FILE",
+                "value": "/run/migration/password"
+              },
+              {
+                "name": "ANALYTICS_MYSQL_TRUSTSTORE_URL",
+                "value": "file:/run/mysql-trust/truststore.p12"
+              },
+              {
+                "name": "ANALYTICS_MYSQL_TRUSTSTORE_PASSWORD_FILE",
+                "value": "/run/migration-trust/password"
+              }
+            ],
+            "volumeMounts": [
+              {
+                "name": "trust",
+                "mountPath": "/run/mysql-trust",
+                "readOnly": true
+              },
+              {
+                "name": "migration",
+                "mountPath": "/run/migration",
+                "readOnly": true
+              },
+              {
+                "name": "migration-trust-password",
+                "mountPath": "/run/migration-trust",
+                "readOnly": true
+              }
+            ],
+            "securityContext": {
+              "allowPrivilegeEscalation": false,
+              "capabilities": {
+                "drop": [
+                  "ALL"
+                ]
+              }
+            },
+            "resources": {
+              "requests": {
+                "cpu": "100m",
+                "memory": "128Mi"
+              },
+              "limits": {
+                "cpu": "500m",
+                "memory": "384Mi"
+              }
+            }
+          }
+        ],
+        "volumes": [
+          {
+            "name": "trust",
+            "secret": {
+              "secretName": "analytics-mysql-trust",
+              "defaultMode": 288,
+              "items": [
+                {
+                  "key": "truststore.p12",
+                  "path": "truststore.p12"
+                }
+              ]
+            }
+          },
+          {
+            "name": "migration",
+            "secret": {
+              "secretName": "analytics-mysql-bootstrap",
+              "defaultMode": 288,
+              "items": [
+                {
+                  "key": "migrator-password",
+                  "path": "password"
+                }
+              ]
+            }
+          },
+          {
+            "name": "migration-trust-password",
+            "secret": {
+              "secretName": "analytics-mysql-trust",
+              "defaultMode": 288,
+              "items": [
+                {
+                  "key": "trust-password",
+                  "path": "password"
+                }
+              ]
+            }
+          }
+        ]
+      }
+    }
+  }
+}

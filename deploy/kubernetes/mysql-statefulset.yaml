@@ -1,0 +1,168 @@
+{
+  "apiVersion": "apps/v1",
+  "kind": "StatefulSet",
+  "metadata": {
+    "name": "analytics-mysql"
+  },
+  "spec": {
+    "serviceName": "analytics-mysql",
+    "replicas": 1,
+    "selector": {
+      "matchLabels": {
+        "app": "analytics-mysql"
+      }
+    },
+    "template": {
+      "metadata": {
+        "labels": {
+          "app": "analytics-mysql"
+        }
+      },
+      "spec": {
+        "automountServiceAccountToken": false,
+        "securityContext": {
+          "fsGroup": 999
+        },
+        "containers": [
+          {
+            "name": "mysql",
+            "image": "mysql:8.4@sha256:40cbe63f35f4ebcf8261d4bf3eceabce8a7d0043fef38b36315206a0c91a60ea",
+            "env": [
+              {
+                "name": "MYSQL_DATABASE",
+                "value": "analytics_db"
+              },
+              {
+                "name": "MYSQL_USER",
+                "value": "analytics_migrator"
+              },
+              {
+                "name": "MYSQL_PASSWORD_FILE",
+                "value": "/run/bootstrap/migrator-password"
+              },
+              {
+                "name": "MYSQL_ROOT_PASSWORD_FILE",
+                "value": "/run/bootstrap/root-password"
+              }
+            ],
+            "ports": [
+              {
+                "name": "mysql",
+                "containerPort": 3306
+              }
+            ],
+            "args": [
+              "--require-secure-transport=ON",
+              "--ssl-ca=/run/mysql-tls/ca.crt",
+              "--ssl-cert=/run/mysql-tls/tls.crt",
+              "--ssl-key=/run/mysql-tls/tls.key"
+            ],
+            "resources": {
+              "requests": {
+                "cpu": "100m",
+                "memory": "384Mi"
+              },
+              "limits": {
+                "cpu": "1000m",
+                "memory": "768Mi"
+              }
+            },
+            "volumeMounts": [
+              {
+                "name": "data",
+                "mountPath": "/var/lib/mysql"
+              },
+              {
+                "name": "bootstrap",
+                "mountPath": "/run/bootstrap",
+                "readOnly": true
+              },
+              {
+                "name": "runtime",
+                "mountPath": "/run/analytics-bootstrap",
+                "readOnly": true
+              },
+              {
+                "name": "init",
+                "mountPath": "/docker-entrypoint-initdb.d",
+                "readOnly": true
+              },
+              {
+                "name": "tls",
+                "mountPath": "/run/mysql-tls",
+                "readOnly": true
+              }
+            ],
+            "startupProbe": {
+              "tcpSocket": {
+                "port": 3306
+              },
+              "periodSeconds": 5,
+              "failureThreshold": 60
+            },
+            "readinessProbe": {
+              "tcpSocket": {
+                "port": 3306
+              },
+              "periodSeconds": 10
+            }
+          }
+        ],
+        "volumes": [
+          {
+            "name": "bootstrap",
+            "secret": {
+              "secretName": "analytics-mysql-bootstrap",
+              "defaultMode": 288
+            }
+          },
+          {
+            "name": "runtime",
+            "secret": {
+              "secretName": "analytics-runtime-config",
+              "defaultMode": 288,
+              "items": [
+                {
+                  "key": "ANALYTICS_MYSQL_PASSWORD",
+                  "path": "runtime-password"
+                }
+              ]
+            }
+          },
+          {
+            "name": "tls",
+            "secret": {
+              "secretName": "analytics-mysql-server-tls",
+              "defaultMode": 288
+            }
+          },
+          {
+            "name": "init",
+            "configMap": {
+              "name": "analytics-mysql-init",
+              "defaultMode": 292
+            }
+          }
+        ],
+        "terminationGracePeriodSeconds": 90
+      }
+    },
+    "volumeClaimTemplates": [
+      {
+        "metadata": {
+          "name": "data"
+        },
+        "spec": {
+          "accessModes": [
+            "ReadWriteOnce"
+          ],
+          "resources": {
+            "requests": {
+              "storage": "2Gi"
+            }
+          }
+        }
+      }
+    ]
+  }
+}

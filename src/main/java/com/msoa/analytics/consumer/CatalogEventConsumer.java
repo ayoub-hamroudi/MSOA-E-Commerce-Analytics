@@ -17,7 +17,7 @@ public class CatalogEventConsumer {
             containerFactory = "kafkaListenerContainerFactory", idIsGroup = false)
     public void receive(ConsumerRecord<String, String> record) {
         try {
-            String status = service.process(record); // transaction interceptor commits before returning
+            String status = com.msoa.analytics.ingestion.RecordProcessor.process(service,record); // transaction interceptor commits before returning
             log.info("analytics_record_processed topic={} partition={} offset={} status={}",
                     record.topic(), record.partition(), record.offset(), status);
         } catch (RuntimeException e) {
